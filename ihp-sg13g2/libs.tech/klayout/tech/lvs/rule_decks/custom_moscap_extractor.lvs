@@ -94,7 +94,7 @@ class MOSCAPExtractor < RBA::GenericDeviceExtractor
         $logger.info("No bulk port exists for #{@name}, should be at least 1")
       else
         device = create_device
-        set_device_parameters(device, region_core)
+        set_device_parameters(device, region_core, region_gate)
         define_terminal(device, @reg_dev.terminal_id('G'), 1, region_gate[0])
         region_bulk.merged.each do |bulk_poly|
           define_terminal(device, @reg_dev.terminal_id(bulk_terminal_name), 2, bulk_poly)
@@ -112,12 +112,18 @@ class MOSCAPExtractor < RBA::GenericDeviceExtractor
     define_layer('dev_mk', 'Device Marker')
   end
 
-  def set_device_parameters(device, core_region)
-    bbox = core_region.bbox
-    width = bbox.height * $unit
-    length = bbox.width * $unit
-    device.set_parameter('w', width)
-    device.set_parameter('l', length)
+  def set_device_parameters(device, core_region, gate_region)
+    # The gate overhangs the core along w only, so the core edges on the gate outline run along w.
+    # This keeps w and l independent of the orientation of the device.
+    w_edges = core_region.edges & gate_region.edges
+    width = w_edges.length / 2.0
+    if width.zero?
+      $logger.info("No gate edge on the core of #{@name}, w taken from the core height")
+      width = core_region.bbox.height
+    end
+    length = core_region.area / width
+    device.set_parameter('w', width * $unit)
+    device.set_parameter('l', length * $unit)
   end
 
   def bulk_terminal_name
